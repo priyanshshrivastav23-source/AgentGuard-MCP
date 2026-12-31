@@ -116,16 +116,12 @@ $env:AGENTGUARD_ROLE="manager"
 - Hash chain is stored inside the same SQLite database without an external signature or append-only log sink.
 - No OAuth/JWT client authentication for remote HTTP/SSE transports.
 
-## Implemented vs. Planned
+## Implemented Features
 
-### Implemented
-- MCP v2 (`MCPServer`) stdio server with `get_customer`, `update_customer`, `request_delete_customer`
-- Fail-closed RBAC, Pydantic v2 validation, per-actor rate limiting, structured responses
-- Out-of-band `approve.py` CLI with salted `scrypt`, 5-attempt lockout, 24h expiry, no self-approval, atomic transaction
-- Hash-chained SQLite audit log with tamper detection
-- 24-test Pytest suite and `AGENTS.md`
-
-### Planned (Not Implemented)
-- External append-only audit log shipping / cryptographic log signing
-- Distributed rate limiting (e.g., Redis) for multi-instance deployments
-- Streamable HTTP transport with OAuth/JWT client authentication
+- **MCP v2 (`MCPServer`) stdio server** ([agentguard/server.py](agentguard/server.py)): Exposes `get_customer` (LOW), `update_customer` (MEDIUM), and `request_delete_customer` (HIGH) with zero `stdout` logging so JSON-RPC framing stays clean.
+- **Fail-closed RBAC & server-side identity** ([agentguard/security.py](agentguard/security.py)): Reads `AGENTGUARD_ACTOR` and `AGENTGUARD_ROLE` from environment variables; missing or unknown roles are denied.
+- **Strict Pydantic v2 input validation** ([agentguard/models.py](agentguard/models.py)): Uses `ConfigDict(extra="forbid")` to reject unknown fields, validates positive IDs and email format, and restricts updates to `name` and `email`.
+- **Out-of-band human approval CLI** ([approve.py](approve.py)): Separate terminal script (`init-db`, `set-admin`, `list`, `approve`, `reject`) with salted `scrypt` password hashing, 5-attempt lockout, 24-hour request expiration, self-approval blocking, and single-transaction (`BEGIN IMMEDIATE`) status update + customer deletion.
+- **Tamper-evident audit log** ([agentguard/audit.py](agentguard/audit.py)): Records every `success`, `denied`, `invalid`, `pending`, `approved`, and `rejected` event in SQLite with a SHA-256 hash chain (`prev_hash` -> `entry_hash`) verifiable via `verify_audit_chain()`.
+- **Rate limiting, sanitized errors & data framing**: Sliding-window per-actor rate limiting, structured `error_code` / `risk_level` responses without leaking SQL or paths, and `data_notice` framing so customer text is treated as data, never instructions.
+- **24-test Pytest suite & agent rules** ([tests/](tests/), [AGENTS.md](AGENTS.md)): Automated tests covering RBAC, Pydantic validation, SQL injection strings, rate limits, 5-attempt lockout, 24-hour expiration, atomic rollbacks, and audit hash-chain tampering.
